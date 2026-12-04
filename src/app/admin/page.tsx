@@ -23,8 +23,7 @@ import {
   Check,
 } from 'lucide-react';
 
-const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN || '2026';
-const SESSION_KEY = 'ebenezer_admin_auth';
+const SESSION_PIN_KEY = 'ebenezer_admin_pin';
 
 function formatearWhatsAppEcuador(raw: string): string {
   const digits = raw.replace(/\D/g, '');
@@ -40,16 +39,9 @@ function formatearWhatsAppEcuador(raw: string): string {
 }
 
 export default function AdminPage() {
+  const [adminPin, setAdminPin] = useState<string>('');
   const [autenticado, setAutenticado] = useState(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (localStorage.getItem(SESSION_KEY) === 'true') {
-        setAutenticado(true);
-      }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
+  const [verificandoPin, setVerificandoPin] = useState(false);
 
   const [pinInput, setPinInput] = useState('');
   const [errorPin, setErrorPin] = useState('');
@@ -92,6 +84,42 @@ export default function AdminPage() {
     }, 3500);
   };
 
+  const llamarAdminApi = useCallback(
+    async <T = unknown>(
+      action: string,
+      payload: Record<string, unknown> = {},
+      pinOverride?: string
+    ): Promise<{ ok: boolean; data?: T; error?: string; code?: string }> => {
+      const pinUsar = pinOverride ?? adminPin;
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: pinUsar, action, payload }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return {
+          ok: false,
+          error: json?.error || 'Error en la operación.',
+          code: json?.code,
+        };
+      }
+      return { ok: true, data: json?.data as T };
+    },
+    [adminPin]
+  );
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      const savedPin = sessionStorage.getItem(SESSION_PIN_KEY);
+      if (savedPin) {
+        setAdminPin(savedPin);
+        setAutenticado(true);
+      }
+    });
+  }, []);
+
   const cargarTodo = useCallback(async () => {
     const [{ data: cfg }, { data: listaTickets }] = await Promise.all([
       supabase.from('configuracion_sorteo').select('*').eq('id', 1).single(),
@@ -121,20 +149,40 @@ export default function AdminPage() {
     };
   }, [autenticado, cargarTodo]);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput.trim() === ADMIN_PIN) {
-      localStorage.setItem(SESSION_KEY, 'true');
-      setAutenticado(true);
-      setErrorPin('');
-      setPinInput('');
-    } else {
-      setErrorPin('PIN incorrecto. Intenta nuevamente.');
+    const limpio = pinInput.trim();
+    if (!limpio) {
+      setErrorPin('Ingresa tu PIN.');
+      return;
     }
+
+    setVerificandoPin(true);
+    setErrorPin('');
+
+    // Validamos el PIN contra el servidor sin tocar datos
+    const res = await fetch('/api/admin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: limpio, action: 'ping', payload: {} }),
+    });
+    const json = await res.json().catch(() => ({}));
+    setVerificandoPin(false);
+
+    if (res.status === 401 || json?.error === 'PIN de administrador inválido.') {
+      setErrorPin('PIN incorrecto. Intenta nuevamente.');
+      return;
+    }
+
+    sessionStorage.setItem(SESSION_PIN_KEY, limpio);
+    setAdminPin(limpio);
+    setAutenticado(true);
+    setPinInput('');
   };
 
   const handleLogout = () => {
-    localStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(SESSION_PIN_KEY);
+    setAdminPin('');
     setAutenticado(false);
     setPinInput('');
   };
@@ -142,20 +190,16 @@ export default function AdminPage() {
   const guardarConfiguracion = async (e: React.FormEvent) => {
     e.preventDefault();
     setGuardandoConfig(true);
-    const { error } = await supabase
-      .from('configuracion_sorteo')
-      .upsert({
-        id: 1,
-        titulo: config.titulo.trim() || 'Gran Sorteo Ebenezer Store',
-        subtitulo: config.subtitulo.trim(),
-        url_transmision: config.url_transmision.trim(),
-        en_vivo: config.en_vivo,
-        actualizado_at: new Date().toISOString(),
-      });
-
+    const res = await llamarAdminApi('saveConfig', {
+      titulo: config.titulo,
+      subtitulo: config.subtitulo,
+      url_transmision: config.url_transmision,
+      en_vivo: config.en_vivo,
+    });
     setGuardandoConfig(false);
-    if (error) {
-      mostrarAviso(`Error al guardar: ${error.message}`);
+
+    if (!res.ok) {
+      mostrarAviso(`Error al guardar: ${res.error}`);
     } else {
       mostrarAviso('Configuración de transmisión actualizada.');
     }
@@ -164,18 +208,15 @@ export default function AdminPage() {
   const toggleEnVivo = async () => {
     const nuevoEstado = !config.en_vivo;
     setConfig((prev) => ({ ...prev, en_vivo: nuevoEstado }));
-    const { error } = await supabase
-      .from('configuracion_sorteo')
-      .update({
-        en_vivo: nuevoEstado,
-        actualizado_at: new Date().toISOString(),
-      })
-      .eq('id', 1);
+    const res = await llamarAdminApi('toggleLive', { en_vivo: nuevoEstado });
 
-    if (!error) {
+    if (res.ok) {
       mostrarAviso(
         nuevoEstado ? '¡Transmisión marcada EN VIVO!' : 'Transmisión pausada.'
       );
+    } else {
+      setConfig((prev) => ({ ...prev, en_vivo: !nuevoEstado }));
+      mostrarAviso(`No se pudo cambiar estado: ${res.error}`);
     }
   };
 
@@ -194,7 +235,6 @@ export default function AdminPage() {
       return;
     }
 
-    // Validación rápida en memoria antes de consultar la base
     const ticketExistente = tickets.find(
       (t) => t.numero_ticket.toUpperCase() === codigoLimpio
     );
@@ -212,36 +252,29 @@ export default function AdminPage() {
     }
 
     setRegistrando(true);
-    const { data, error } = await supabase
-      .from('tickets_participantes')
-      .insert({
-        numero_ticket: codigoLimpio,
-        nombre_cliente: nombreCliente.trim() || null,
-        whatsapp: waLimpio,
-        monto_compra: montoNum,
-        enlace_enviado: false,
-        es_ganador: null,
-      })
-      .select()
-      .single();
-
+    const res = await llamarAdminApi<TicketParticipante>('createTicket', {
+      numero_ticket: codigoLimpio,
+      nombre_cliente: nombreCliente.trim() || null,
+      whatsapp: waLimpio,
+      monto_compra: montoNum,
+    });
     setRegistrando(false);
 
-    if (error) {
-      if (error.code === '23505') {
-        if (error.message.includes('whatsapp')) {
+    if (!res.ok) {
+      if (res.code === '23505') {
+        if (res.error?.includes('whatsapp')) {
           mostrarAviso('Este número de WhatsApp ya está registrado.');
         } else {
           mostrarAviso(`El ticket #${codigoLimpio} ya está registrado.`);
         }
       } else {
-        mostrarAviso(`No se pudo registrar: ${error.message}`);
+        mostrarAviso(`No se pudo registrar: ${res.error}`);
       }
       return;
     }
 
-    if (data) {
-      setTickets((prev) => [data as TicketParticipante, ...prev]);
+    if (res.data) {
+      setTickets((prev) => [res.data as TicketParticipante, ...prev]);
     }
     setNumeroTicket('');
     setNombreCliente('');
@@ -251,13 +284,12 @@ export default function AdminPage() {
   };
 
   const eliminarTicket = async (id: string, codigo: string) => {
-    const { error } = await supabase
-      .from('tickets_participantes')
-      .delete()
-      .eq('id', id);
-    if (!error) {
+    const res = await llamarAdminApi('deleteTicket', { id });
+    if (res.ok) {
       setTickets((prev) => prev.filter((t) => t.id !== id));
       mostrarAviso(`Ticket #${codigo} eliminado.`);
+    } else {
+      mostrarAviso(`No se pudo eliminar: ${res.error}`);
     }
   };
 
@@ -276,10 +308,7 @@ export default function AdminPage() {
     setTickets((prev) =>
       prev.map((t) => (t.id === id ? { ...t, enlace_enviado: true } : t))
     );
-    await supabase
-      .from('tickets_participantes')
-      .update({ enlace_enviado: true })
-      .eq('id', id);
+    await llamarAdminApi('markSent', { id });
   };
 
   const abrirWhatsAppIndividual = async (ticket: TicketParticipante) => {
@@ -288,11 +317,12 @@ export default function AdminPage() {
     await marcarComoEnviado(ticket.id);
   };
 
-  // Envío asistido a todos los pendientes (abre uno cada 1.4s para no saturar el navegador)
   const enviarATodosPendientes = async () => {
     const pendientes = tickets.filter((t) => !t.enlace_enviado);
     if (pendientes.length === 0) {
-      mostrarAviso('Todos los participantes ya tienen el enlace marcado como enviado.');
+      mostrarAviso(
+        'Todos los participantes ya tienen el enlace marcado como enviado.'
+      );
       return;
     }
 
@@ -316,7 +346,6 @@ export default function AdminPage() {
     setTimeout(() => setCopiado(false), 2000);
   };
 
-  // Asignar ganador (aleatorio entre no ganadores, o por número de ticket sacado de la caja)
   const asignarGanador = async (modo: 'aleatorio' | 'manual') => {
     const elegibles = tickets.filter((t) => t.es_ganador === null);
     if (elegibles.length === 0) {
@@ -340,7 +369,10 @@ export default function AdminPage() {
         mostrarAviso(`No se encontró el ticket #${buscado}.`);
         return;
       }
-      if (elegido.es_ganador !== null && elegido.es_ganador !== puestoSeleccionado) {
+      if (
+        elegido.es_ganador !== null &&
+        elegido.es_ganador !== puestoSeleccionado
+      ) {
         setSorteando(false);
         mostrarAviso(
           `El ticket #${elegido.numero_ticket} ya ganó el ${elegido.es_ganador}° premio.`
@@ -349,35 +381,29 @@ export default function AdminPage() {
       }
     }
 
-    // Limpiar si había alguien antes en ese puesto
-    await supabase
-      .from('tickets_participantes')
-      .update({ es_ganador: null })
-      .eq('es_ganador', puestoSeleccionado);
-
-    const { error } = await supabase
-      .from('tickets_participantes')
-      .update({ es_ganador: puestoSeleccionado })
-      .eq('id', elegido.id);
-
+    const res = await llamarAdminApi('setWinner', {
+      puesto: puestoSeleccionado,
+      winnerId: elegido.id,
+    });
     setSorteando(false);
 
-    if (!error) {
+    if (res.ok) {
       setTicketManual('');
       await cargarTodo();
       mostrarAviso(
         `¡Ticket #${elegido.numero_ticket} asignado al ${puestoSeleccionado}° Premio!`
       );
+    } else {
+      mostrarAviso(`No se pudo asignar ganador: ${res.error}`);
     }
   };
 
   const quitarGanador = async (puesto: number) => {
-    await supabase
-      .from('tickets_participantes')
-      .update({ es_ganador: null })
-      .eq('es_ganador', puesto);
-    await cargarTodo();
-    mostrarAviso(`Ganador del ${puesto}° premio retirado.`);
+    const res = await llamarAdminApi('clearWinner', { puesto });
+    if (res.ok) {
+      await cargarTodo();
+      mostrarAviso(`Ganador del ${puesto}° premio retirado.`);
+    }
   };
 
   if (!autenticado) {
@@ -418,9 +444,10 @@ export default function AdminPage() {
 
             <button
               type="submit"
-              className="w-full py-2.5 px-4 rounded-xl bg-[#1E8E8E] hover:bg-[#177373] text-white font-semibold text-sm transition cursor-pointer"
+              disabled={verificandoPin}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#1E8E8E] hover:bg-[#177373] text-white font-semibold text-sm transition cursor-pointer disabled:opacity-60"
             >
-              Entrar al Panel
+              {verificandoPin ? 'Verificando...' : 'Entrar al Panel'}
             </button>
           </form>
         </main>
@@ -442,7 +469,6 @@ export default function AdminPage() {
       )}
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Cabecera de métricas */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-[#0B3B3C] text-white rounded-2xl p-5">
             <span className="text-xs text-teal-200 uppercase tracking-wider">
@@ -491,9 +517,7 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Fila 1: Registrar Ticket de Caja + Configurar Transmisión */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Registrar Ticket */}
           <form
             onSubmit={registrarTicket}
             className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"
@@ -578,7 +602,6 @@ export default function AdminPage() {
             </button>
           </form>
 
-          {/* Configurar Transmisión */}
           <form
             onSubmit={guardarConfiguracion}
             className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"
@@ -641,7 +664,6 @@ export default function AdminPage() {
           </form>
         </div>
 
-        {/* Fila 2: Sorteo de los 3 Ganadores */}
         <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -753,7 +775,6 @@ export default function AdminPage() {
           </div>
         </section>
 
-        {/* Fila 3: Centro de Envío por WhatsApp + Lista de Participantes */}
         <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-slate-100">
             <div>
@@ -771,7 +792,7 @@ export default function AdminPage() {
                   type="text"
                   value={urlPublicaWeb}
                   onChange={(e) => setUrlPublicaWeb(e.target.value)}
-                  placeholder="https://tu-web.vercel.app"
+                  placeholder="https://sorteo-eben.casmitech.com"
                   className="bg-transparent text-xs text-slate-700 font-medium focus:outline-none w-44 sm:w-56"
                 />
                 <button
@@ -854,7 +875,9 @@ export default function AdminPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => void eliminarTicket(t.id, t.numero_ticket)}
+                          onClick={() =>
+                            void eliminarTicket(t.id, t.numero_ticket)
+                          }
                           className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer"
                           title="Eliminar ticket"
                         >
