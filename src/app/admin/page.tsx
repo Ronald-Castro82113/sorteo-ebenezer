@@ -175,6 +175,7 @@ export default function AdminPage() {
     }
 
     sessionStorage.setItem(SESSION_PIN_KEY, limpio);
+    window.dispatchEvent(new Event('ebenezer-auth-change'));
     setAdminPin(limpio);
     setAutenticado(true);
     setPinInput('');

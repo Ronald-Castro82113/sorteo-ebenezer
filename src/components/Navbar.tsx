@@ -11,7 +11,7 @@ interface NavbarProps {
   onLogout?: () => void;
 }
 
-const SESSION_KEY = 'ebenezer_admin_auth';
+const SESSION_PIN_KEY = 'ebenezer_admin_pin';
 
 export default function Navbar({
   enVivo = false,
@@ -23,18 +23,24 @@ export default function Navbar({
 
   useEffect(() => {
     const checkSesion = () => {
-      const activa = localStorage.getItem(SESSION_KEY) === 'true';
+      const activa = Boolean(sessionStorage.getItem(SESSION_PIN_KEY));
       setTieneSesionAdmin(activa);
     };
 
-    checkSesion();
+    queueMicrotask(checkSesion);
     window.addEventListener('storage', checkSesion);
-    return () => window.removeEventListener('storage', checkSesion);
+    window.addEventListener('ebenezer-auth-change', checkSesion);
+
+    return () => {
+      window.removeEventListener('storage', checkSesion);
+      window.removeEventListener('ebenezer-auth-change', checkSesion);
+    };
   }, []);
 
   const cerrarSesion = () => {
-    localStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(SESSION_PIN_KEY);
     setTieneSesionAdmin(false);
+    window.dispatchEvent(new Event('ebenezer-auth-change'));
     if (onLogout) {
       onLogout();
     } else {
