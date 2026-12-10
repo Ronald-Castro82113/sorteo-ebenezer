@@ -317,7 +317,7 @@ export default function AdminPage() {
       typeof window !== 'undefined' ? window.location.origin : '';
     const enlaceDestino = urlPublicaWeb.trim() || origenActual;
     const saludo = ticket.nombre_cliente
-      ? `¡Hola ${ticket.nombre_cliente}! 👋✨`
+      ? `¡Hola ${ticket.nombre_cliente}!`
       : '¡Hola!';
     const texto = `${saludo} \nGracias por preferir *Ebenezer Store*. Tu *Ticket #${ticket.numero_ticket}* ya está participando por uno de los *4 premios* de nuestro Gran Sorteo. Pronto anunciaremos la fecha del sorteo en vivo; mientras tanto, consulta tu ticket aquí:\n${enlaceDestino}`;
     return `https://wa.me/${ticket.whatsapp}?text=${encodeURIComponent(texto)}`;
