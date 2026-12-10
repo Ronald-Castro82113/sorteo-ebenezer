@@ -319,7 +319,7 @@ export default function AdminPage() {
     const saludo = ticket.nombre_cliente
       ? `¡Hola ${ticket.nombre_cliente}!`
       : '¡Hola!';
-    const texto = `${saludo} \nGracias por preferir *Ebenezer Store*. Tu *Ticket #${ticket.numero_ticket}* ya está participando por uno de los *4 premios* de nuestro Gran Sorteo. Pronto anunciaremos la fecha del sorteo en vivo; mientras tanto, consulta tu ticket aquí:\n${enlaceDestino}`;
+    const texto = `${saludo} \nGracias por preferir *Ebenezer Store*. \nTu *Ticket #${ticket.numero_ticket}* ya está participando por uno de los *4 premios* de nuestro Gran Sorteo. \nSerá el 29 de diciembre con transmisión en vivo; mientras tanto, consulta tu ticket aquí:\n${enlaceDestino}`;
     return `https://wa.me/${ticket.whatsapp}?text=${encodeURIComponent(texto)}`;
   };
 
