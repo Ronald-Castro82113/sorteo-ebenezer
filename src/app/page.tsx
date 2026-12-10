@@ -83,8 +83,17 @@ export default function HomePage() {
 
     void inicializar();
 
+    const visitanteId =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random()}`;
+
     const canal = supabase
-      .channel('cambios-sorteo')
+      .channel('cambios-sorteo', {
+        config: {
+          presence: { key: visitanteId },
+        },
+      })
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'configuracion_sorteo' },
@@ -99,7 +108,13 @@ export default function HomePage() {
           if (activo) void cargarDatos();
         }
       )
-      .subscribe();
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await canal.track({
+            online_at: new Date().toISOString(),
+          });
+        }
+      });
 
     return () => {
       activo = false;
@@ -149,19 +164,19 @@ export default function HomePage() {
         <section className="bg-[#0B3B3C] text-white rounded-2xl p-6 sm:p-8 shadow-sm border border-[#145354] relative overflow-hidden">
           <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
             <div className="space-y-2 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-teal-200 text-xs font-medium">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>3 Premios Especiales • Participación en Caja</span>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-amber-300 text-xs font-semibold mb-2">
+                <span>✨ ¡4 GANADORES, 4 PREMIOS! • Participación en Caja</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                {config?.titulo || 'Gran Sorteo Ebenezer Store'}
+
+              <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+                {config?.titulo || 'Gran Sorteo'}
               </h1>
-              <p className="text-slate-200 text-sm sm:text-base">
+
+              <p className="text-sm sm:text-base text-teal-100/90 max-w-2xl mt-2">
                 {config?.subtitulo ||
-                  'Por compras mayores a $10 deposita tu ticket en la caja y participa en vivo.'}
+                  'Queremos premiar tu preferencia. Por cada compra mayor a $10, recibes un cupón para participar en nuestro sorteo. ¡Tu lealtad tiene premio en Ebenezer Store!'}
               </p>
             </div>
-
             {/* <div className="bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl px-5 py-4 shrink-0 text-center">
               <span className="text-xs uppercase tracking-wider text-teal-200 block">
                 Tickets en caja
@@ -217,7 +232,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Columna derecha (1/3): Verificar Ticket + 3 Premios */}
+          {/* Columna derecha (1/3): Verificar Ticket + 4 Premios */}
           <div className="space-y-6">
             {/* Buscador de ticket */}
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 space-y-4">
@@ -241,7 +256,7 @@ export default function HomePage() {
                     type="text"
                     value={busquedaTicket}
                     onChange={(e) => setBusquedaTicket(e.target.value)}
-                    placeholder="Ej: 0015 o BOL-015"
+                    placeholder="Ej: Eb201"
                     className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E8E8E]/30 focus:border-[#1E8E8E] uppercase font-medium"
                   />
                   <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
@@ -285,7 +300,7 @@ export default function HomePage() {
               )}
             </div>
 
-            {/* Cuadro de los 3 Premios / Ganadores */}
+            {/* Cuadro de los 4 Premios / Ganadores */}
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 space-y-4">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
@@ -293,7 +308,7 @@ export default function HomePage() {
                 </div>
                 <div>
                   <h2 className="font-bold text-slate-900 text-sm sm:text-base">
-                    Los 3 Ganadores
+                    Los 4 Ganadores
                   </h2>
                   <p className="text-xs text-slate-500">
                     Resultados oficiales del sorteo
@@ -302,8 +317,17 @@ export default function HomePage() {
               </div>
 
               <div className="space-y-2.5">
-                {[1, 2, 3].map((puesto) => {
+                {[1, 2, 3, 4].map((puesto) => {
                   const ganador = ganadores.find((g) => g.es_ganador === puesto);
+                  const nombrePremio =
+                    puesto === 1
+                      ? 'Primer Premio'
+                      : puesto === 2
+                      ? 'Segundo Premio'
+                      : puesto === 3
+                      ? 'Tercer Premio'
+                      : 'Cuarto Premio';
+
                   return (
                     <div
                       key={puesto}
@@ -325,11 +349,7 @@ export default function HomePage() {
                         </span>
                         <div>
                           <p className="text-xs font-semibold text-slate-500">
-                            {puesto === 1
-                              ? 'Primer Premio'
-                              : puesto === 2
-                              ? 'Segundo Premio'
-                              : 'Tercer Premio'}
+                            {nombrePremio}
                           </p>
                           <p className="text-sm font-bold text-slate-900">
                             {ganador

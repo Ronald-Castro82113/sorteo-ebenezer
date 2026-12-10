@@ -58,9 +58,10 @@ export default function AdminPage() {
   const [tickets, setTickets] = useState<TicketParticipante[]>([]);
   const [guardandoConfig, setGuardandoConfig] = useState(false);
   const [mensajeToast, setMensajeToast] = useState<string | null>(null);
+  const [conectadosEnVivo, setConectadosEnVivo] = useState<number>(0);
 
   // Formulario de registro de ticket
-  const [numeroTicket, setNumeroTicket] = useState('');
+  const [numeroTicket, setNumeroTicket] = useState('Eb');
   const [nombreCliente, setNombreCliente] = useState('');
   const [whatsappInput, setWhatsappInput] = useState('');
   const [montoCompra, setMontoCompra] = useState('10.00');
@@ -73,7 +74,7 @@ export default function AdminPage() {
   const [copiado, setCopiado] = useState(false);
 
   // Sorteo de 3 ganadores
-  const [puestoSeleccionado, setPuestoSeleccionado] = useState<1 | 2 | 3>(1);
+  const [puestoSeleccionado, setPuestoSeleccionado] = useState<1 | 2 | 3 | 4>(1);
   const [ticketManual, setTicketManual] = useState('');
   const [sorteando, setSorteando] = useState(false);
 
@@ -148,6 +149,23 @@ export default function AdminPage() {
       activo = false;
     };
   }, [autenticado, cargarTodo]);
+
+  useEffect(() => {
+    if (!autenticado) return;
+
+    const canalPresencia = supabase.channel('cambios-sorteo');
+
+    canalPresencia
+      .on('presence', { event: 'sync' }, () => {
+        const estado = canalPresencia.presenceState();
+        setConectadosEnVivo(Object.keys(estado).length);
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(canalPresencia);
+    };
+  }, [autenticado]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,8 +245,8 @@ export default function AdminPage() {
     const waLimpio = formatearWhatsAppEcuador(whatsappInput);
     const montoNum = parseFloat(montoCompra) || 10;
 
-    if (!codigoLimpio) {
-      mostrarAviso('Ingresa el número del ticket físico.');
+    if (!codigoLimpio || codigoLimpio === 'EB') {
+      mostrarAviso('Ingresa el número del ticket físico (ej: EB001).');
       return;
     }
     if (waLimpio.length < 9) {
@@ -277,7 +295,7 @@ export default function AdminPage() {
     if (res.data) {
       setTickets((prev) => [res.data as TicketParticipante, ...prev]);
     }
-    setNumeroTicket('');
+    setNumeroTicket('Eb');
     setNombreCliente('');
     setWhatsappInput('');
     setMontoCompra('10.00');
@@ -299,9 +317,9 @@ export default function AdminPage() {
       typeof window !== 'undefined' ? window.location.origin : '';
     const enlaceDestino = urlPublicaWeb.trim() || origenActual;
     const saludo = ticket.nombre_cliente
-      ? `¡Hola ${ticket.nombre_cliente}!`
+      ? `¡Hola ${ticket.nombre_cliente}! 👋✨`
       : '¡Hola!';
-    const texto = `${saludo} \nGracias por tu compra en *Ebenezer Store*. Tu *Ticket #${ticket.numero_ticket}* ya está participando por uno de los *3 premios*. Entra aquí para ver la transmisión en vivo y consultar tu ticket:\n${enlaceDestino}`;
+    const texto = `${saludo} \nGracias por preferir *Ebenezer Store*. Tu *Ticket #${ticket.numero_ticket}* ya está participando por uno de los *4 premios* de nuestro Gran Sorteo. Pronto anunciaremos la fecha del sorteo en vivo; mientras tanto, consulta tu ticket aquí:\n${enlaceDestino}`;
     return `https://wa.me/${ticket.whatsapp}?text=${encodeURIComponent(texto)}`;
   };
 
@@ -470,7 +488,7 @@ export default function AdminPage() {
       )}
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-[#0B3B3C] text-white rounded-2xl p-5">
             <span className="text-xs text-teal-200 uppercase tracking-wider">
               Tickets en caja
@@ -516,6 +534,15 @@ export default function AdminPage() {
               )}
             </button>
           </div>
+          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+            <span className="text-xs text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              Viendo ahora
+            </span>
+            <p className="text-3xl font-extrabold text-emerald-600 mt-1">
+              {conectadosEnVivo}
+            </p>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -545,8 +572,11 @@ export default function AdminPage() {
                 <input
                   type="text"
                   value={numeroTicket}
-                  onChange={(e) => setNumeroTicket(e.target.value)}
-                  placeholder="Ej: 0001 o TK-01"
+                  onChange={(e) => {
+                    const val = e.target.value.toUpperCase();
+                    setNumeroTicket(val.startsWith('EB') ? val : `EB${val.replace(/^E?B?/i, '')}`);
+                  }}
+                  placeholder="Ej: Eb001"
                   required
                   className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E8E8E]/30 focus:border-[#1E8E8E] uppercase font-semibold"
                 />
@@ -673,7 +703,7 @@ export default function AdminPage() {
               </div>
               <div>
                 <h2 className="font-bold text-slate-900 text-base">
-                  Sortear o Registrar los 3 Ganadores
+                  Sortear o Registrar los 4 Ganadores
                 </h2>
                 <p className="text-xs text-slate-500">
                   Puedes sortear al azar en el sistema o ingresar el número del ticket que saques de la caja
@@ -690,13 +720,14 @@ export default function AdminPage() {
               <select
                 value={puestoSeleccionado}
                 onChange={(e) =>
-                  setPuestoSeleccionado(Number(e.target.value) as 1 | 2 | 3)
+                  setPuestoSeleccionado(Number(e.target.value) as 1 | 2 | 3 | 4)
                 }
                 className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 bg-white font-medium"
               >
                 <option value={1}>1.er Premio</option>
                 <option value={2}>2.º Premio</option>
                 <option value={3}>3.er Premio</option>
+                <option value={4}>4.º Premio</option>
               </select>
             </div>
 
@@ -708,8 +739,8 @@ export default function AdminPage() {
                 <input
                   type="text"
                   value={ticketManual}
-                  onChange={(e) => setTicketManual(e.target.value)}
-                  placeholder="Ej: 0012"
+                  onChange={(e) => setTicketManual(e.target.value.toUpperCase())}
+                  placeholder="Ej: EB012"
                   className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-200 bg-white uppercase font-semibold"
                 />
                 <button
@@ -734,8 +765,8 @@ export default function AdminPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {[1, 2, 3].map((puesto) => {
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {[1, 2, 3, 4].map((puesto) => {
               const ganador = tickets.find((t) => t.es_ganador === puesto);
               return (
                 <div

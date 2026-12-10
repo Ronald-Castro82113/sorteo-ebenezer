@@ -129,7 +129,7 @@ export async function POST(req: NextRequest) {
         const puesto = Number(payload?.puesto);
         const winnerId = payload?.winnerId;
 
-        if (![1, 2, 3].includes(puesto) || !winnerId) {
+        if (![1, 2, 3, 4].includes(puesto) || !winnerId) {
           return NextResponse.json(
             { error: 'Datos de ganador inválidos.' },
             { status: 400 }
