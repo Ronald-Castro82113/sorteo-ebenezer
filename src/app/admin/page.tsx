@@ -22,6 +22,9 @@ import {
   Copy,
   Check,
 } from 'lucide-react';
+import { Search, X } from 'lucide-react';
+
+
 
 const SESSION_PIN_KEY = 'ebenezer_admin_pin';
 
@@ -73,7 +76,10 @@ export default function AdminPage() {
   const [indiceLote, setIndiceLote] = useState(0);
   const [copiado, setCopiado] = useState(false);
 
-  // Sorteo de 3 ganadores
+  // Buscador por nombre o WhatsApp
+  const [busquedaCliente, setBusquedaCliente] = useState('');
+
+  // Sorteo de 4 ganadores
   const [puestoSeleccionado, setPuestoSeleccionado] = useState<1 | 2 | 3 | 4>(1);
   const [ticketManual, setTicketManual] = useState('');
   const [sorteando, setSorteando] = useState(false);
@@ -475,6 +481,22 @@ export default function AdminPage() {
   }
 
   const pendientesCount = tickets.filter((t) => !t.enlace_enviado).length;
+  const terminoBusqueda = busquedaCliente.trim().toLowerCase();
+  const digitosBusqueda = busquedaCliente.replace(/\D/g, '');
+
+  const ticketsFiltrados = tickets.filter((t) => {
+    if (!terminoBusqueda) return true;
+    const coincideNombre = (t.nombre_cliente ?? '')
+      .toLowerCase()
+      .includes(terminoBusqueda);
+    const coincideTicket = t.numero_ticket
+      .toLowerCase()
+      .includes(terminoBusqueda);
+    const coincideWhatsApp =
+      digitosBusqueda.length > 0 && t.whatsapp.includes(digitosBusqueda);
+
+    return coincideNombre || coincideTicket || coincideWhatsApp;
+  });
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -855,6 +877,39 @@ export default function AdminPage() {
             </div>
           </div>
 
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={busquedaCliente}
+                onChange={(e) => setBusquedaCliente(e.target.value)}
+                placeholder="Buscar por nombre o WhatsApp (ej: María o 099...)"
+                className="w-full pl-9 pr-8 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E8E8E]/30 focus:border-[#1E8E8E]"
+              />
+              {busquedaCliente && (
+                <button
+                  type="button"
+                  onClick={() => setBusquedaCliente('')}
+                  className="text-slate-400 hover:text-slate-700 absolute right-2.5 top-1/2 -translate-y-1/2 p-1 cursor-pointer"
+                  title="Limpiar búsqueda"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            {terminoBusqueda && (
+              <span className="text-xs text-slate-500">
+                Mostrando{' '}
+                <strong className="text-slate-800">
+                  {ticketsFiltrados.length}
+                </strong>{' '}
+                de {tickets.length}
+              </span>
+            )}
+          </div>
+
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -867,7 +922,7 @@ export default function AdminPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {tickets.map((t) => (
+                {ticketsFiltrados.map((t) => (
                   <tr key={t.id} className="hover:bg-slate-50/70">
                     <td className="py-3 px-3 font-bold text-slate-900">
                       #{t.numero_ticket}
@@ -920,16 +975,19 @@ export default function AdminPage() {
                   </tr>
                 ))}
 
-                {tickets.length === 0 && (
+                {ticketsFiltrados.length === 0 && (
                   <tr>
                     <td
                       colSpan={5}
                       className="py-8 text-center text-sm text-slate-400"
                     >
-                      Aún no hay tickets registrados. Empieza anotando el primero arriba.
+                      {terminoBusqueda
+                        ? `No se encontraron tickets para "${busquedaCliente.trim()}".`
+                        : 'Aún no hay tickets registrados. Empieza anotando el primero arriba.'}
                     </td>
                   </tr>
                 )}
+
               </tbody>
             </table>
           </div>
