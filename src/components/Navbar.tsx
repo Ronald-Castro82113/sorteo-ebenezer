@@ -73,7 +73,7 @@ export default function Navbar({
           {enVivo ? (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-600 border border-red-200">
               <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
-              EN VIVO AHORA
+              
             </span>
           ) : (
             <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
