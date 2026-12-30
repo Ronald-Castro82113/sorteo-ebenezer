@@ -321,12 +321,12 @@ export default function HomePage() {
                   const ganador = ganadores.find((g) => g.es_ganador === puesto);
                   const nombrePremio =
                     puesto === 1
-                      ? 'Primer Premio'
+                      ? 'Gandor/a Freidora de aire'
                       : puesto === 2
-                      ? 'Segundo Premio'
+                      ? 'Gandor/a Canasta Navideña'
                       : puesto === 3
-                      ? 'Tercer Premio'
-                      : 'Cuarto Premio';
+                      ? 'Gandor/a Set Herramientas'
+                      : 'Gandor/a Muñeca YOORA';
 
                   return (
                     <div
